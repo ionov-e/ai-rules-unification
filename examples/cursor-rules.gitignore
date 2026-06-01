@@ -1,0 +1,21 @@
+# Place this at .cursor/rules/.gitignore in the target repo.
+# It is the shared/local boundary: ignore everything, then whitelist the SHARED
+# rules with explicit "!name.mdc" lines.
+#
+# This template is the safe ZERO-RULE bootstrap: it is copy-paste safe even
+# before you have any .mdc files. As you add a shared rule, add a matching
+# "!name.mdc" line (the file must exist, or `check` fails).
+#
+# Rules:
+#   - keep the "*" ignore-all line FIRST (last match wins in gitignore);
+#   - one explicit "!name.mdc" per shared rule (no "!*.mdc", no sub-paths);
+#   - every "!name.mdc" must have a matching file, and every tracked .mdc must be
+#     whitelisted — `check` fails otherwise;
+#   - if your repo's ROOT .gitignore ignores ".cursor/", git cannot re-include
+#     these files from here — fix the root .gitignore first (see README, step 2).
+
+*
+!.gitignore
+
+# Add one line per shared rule once the file exists, e.g.:
+# !my-first-rule.mdc

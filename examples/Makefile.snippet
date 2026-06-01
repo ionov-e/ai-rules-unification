@@ -1,0 +1,12 @@
+# Append to your Makefile. Adjust the path if the script is not at scripts/.
+
+ai-rules:
+	python3 scripts/sync-ai-rules.py generate
+
+ai-rules-check:
+	python3 scripts/sync-ai-rules.py check
+
+ai-rules-test:
+	python3 scripts/sync-ai-rules.py self-test
+
+.PHONY: ai-rules ai-rules-check ai-rules-test

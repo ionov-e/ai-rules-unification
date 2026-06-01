@@ -1,0 +1,50 @@
+# GitLab CI job for the AI-rules layer. Add ONE of the two variants below to your
+# .gitlab-ci.yml. Adjust the script path / stage names to your pipeline.
+#
+# The job runs self-test (catches regressions in the tool) then check (verifies
+# the generated layer is in sync). It needs a Python image that ships `git`.
+
+# ---------------------------------------------------------------------------
+# Variant (a): behind a GitLab Dependency Proxy (avoids Docker Hub rate limits).
+# Use the PREDEFINED variable form so the Runner injects proxy credentials; a
+# hardcoded proxy path is pulled unauthenticated and the proxy answers 403.
+# ---------------------------------------------------------------------------
+ai_rules_check:
+  stage: test
+  image:
+    name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/python:3.12
+    entrypoint: [""]
+  before_script:
+    - python3 --version
+    - git --version
+  script:
+    - python3 scripts/sync-ai-rules.py self-test
+    - python3 scripts/sync-ai-rules.py check
+  needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+# ---------------------------------------------------------------------------
+# Variant (b): no proxy — pull python straight from Docker Hub. Replace the job
+# above with this one if you do not use a Dependency Proxy.
+# ---------------------------------------------------------------------------
+# ai_rules_check:
+#   stage: test
+#   image: python:3.12
+#   before_script:
+#     - python3 --version
+#     - git --version
+#   script:
+#     - python3 scripts/sync-ai-rules.py self-test
+#     - python3 scripts/sync-ai-rules.py check
+#   needs: []
+#   rules:
+#     - if: '$CI_PIPELINE_SOURCE == "schedule"'
+#       when: never
+#     - if: '$CI_COMMIT_TAG'
+#       when: never
+#     - if: '$CI_COMMIT_BRANCH'

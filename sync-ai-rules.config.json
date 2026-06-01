@@ -1,0 +1,4 @@
+{
+  "prune_dirs": [".git", ".cursor", "vendor", "node_modules"],
+  "allowlist": []
+}

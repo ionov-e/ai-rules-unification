@@ -1,0 +1,4 @@
+# Normalize text files to LF on all platforms. The generator writes LF and
+# detects CRLF drift, so keeping sources LF avoids spurious `check` failures.
+* text=auto eol=lf
+*.svg binary

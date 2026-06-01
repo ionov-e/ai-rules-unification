@@ -1,0 +1,8 @@
+# Add these lines to the target repo's .gitattributes (root).
+# The generator writes LF and treats CRLF as drift; on Windows checkouts with
+# core.autocrlf=true the working-tree files would become CRLF and `check` would
+# fail (then regenerate, then fail again). Pinning eol=lf prevents that loop.
+.cursorrules text eol=lf
+*.mdc        text eol=lf
+AGENTS.md    text eol=lf
+CLAUDE.md    text eol=lf

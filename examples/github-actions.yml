@@ -1,0 +1,18 @@
+# GitHub Actions equivalent. Save as .github/workflows/ai-rules-check.yml in the
+# target repo. Adjust the script path if needed.
+name: ai-rules-check
+
+on: [push, pull_request]
+
+jobs:
+  ai-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: self-test
+        run: python3 scripts/sync-ai-rules.py self-test
+      - name: check
+        run: python3 scripts/sync-ai-rules.py check
