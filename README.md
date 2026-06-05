@@ -15,7 +15,7 @@ file. A `check` command fails on any drift, so the layer can never silently rot.
 > Used in production at **Vetmanager** in the main monorepo. This repo is the
 > extracted, project-independent engine plus a step-by-step setup guide.
 
-**Version 1.0.0** · see [CHANGELOG.md](CHANGELOG.md).
+**Version 1.0.1** · see [CHANGELOG.md](CHANGELOG.md).
 
 ## Repository layout
 
@@ -240,6 +240,8 @@ ai_rules_check:
   image:
     name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/python:3.12
     entrypoint: [""]
+  tags:
+    - docker                   # override a default shell-executor tag — see note below
   before_script:
     - python3 --version
     - git --version            # check/self-test need git; fail fast if absent
@@ -261,6 +263,8 @@ ai_rules_check:
 ai_rules_check:
   stage: test
   image: python:3.12
+  tags:
+    - docker                   # override a default shell-executor tag — see note below
   before_script:
     - python3 --version
     - git --version
@@ -270,6 +274,15 @@ ai_rules_check:
 ```
 
 Notes:
+- **Runner tag / executor (easy to miss).** `image:` only applies on a **docker**
+  (or kubernetes) executor. If your pipeline's default runner is a **shell**
+  executor — common with a global `default: tags: [werf]` or any project that runs
+  `docker compose` directly — a job with no explicit `tags:` inherits that shell
+  runner, `image:` is **silently ignored**, and the steps run on the host (failing
+  if host `python3` is absent). Set `tags:` to your docker-executor runner tag
+  (often `docker`) to override the default. The `before_script` here likewise
+  overrides any global `before_script` (e.g. werf/trdl bootstrap) that would fail
+  inside the plain python image.
 - Use a full `python:3.12` image (not `-alpine`/`-slim` unless you confirm `git` is
   present) — `check`/`self-test` need `git`.
 - The `rules:` skip `schedule` and tag pipelines (a doc-drift check must not block a
@@ -327,6 +340,48 @@ runs `git config core.hooksPath .githooks` once, or installs the hook).
 
 ---
 
+## Migrating an existing project (already has AGENTS.md / .mdc)
+
+If the repo already ships hand-written or differently-generated `AGENTS.md` /
+`CLAUDE.md` (e.g. from an older inlining script), the first `generate` will refuse
+until the tree is clean, because those files lack **this** tool's marker and are
+treated as manual. Do this once, in order:
+
+1. **Normalize globs.** Convert every Cursor-style comma list (`globs: a, b`) in
+   `.cursor/rules/*.mdc` to a YAML list `[a, b]` (or block form). Otherwise those
+   rules generate no nested pointers (see the comma-form gotcha above).
+2. **Fix stale globs.** A glob pointing at a path that no longer exists is a
+   **fatal** error. Run `generate` once as a probe (it aborts without writing on any
+   error) and fix every reported path — update it to the real location or drop it.
+3. **Remove the old generated layer.** Delete the pre-existing `AGENTS.md` /
+   `CLAUDE.md` (root and nested) that carry the *old* marker or none — the tool only
+   auto-removes files carrying its *own* marker, so old-marker files must go by hand.
+   Mind that `find -delete` implies `-depth` and disables `-prune`; delete with an
+   explicit path list, not a pruned `find`, so you don't recurse into `vendor/` etc.
+4. **Add the boundary.** Create `.cursor/rules/.gitignore` (step 2 above) whitelisting
+   your shared `.mdc`. If you keep lazy-loaded rule docs in a **subdirectory** (not
+   parsed as rules), anchor the baseline as `/*.mdc` (not `*`) so the subdir stays
+   tracked — the tool only probes a flat `.mdc`, so an anchored baseline still passes.
+5. **Generate and verify** (next section).
+
+## Verify the setup
+
+After `generate`, confirm all of these before committing:
+
+- `python3 scripts/sync-ai-rules.py self-test` → `self-test: OK`.
+- `python3 scripts/sync-ai-rules.py check` → `check: OK (N managed files)` with
+  **zero `WARNING:` lines** (each warning is a glob that produced no pointer — a
+  coverage gap; fix the glob).
+- Root `AGENTS.md` is a small pointer file (base rule + always-applied list +
+  optional catalog) — not inlined rule bodies.
+- Spot-check one nested `AGENTS.md`: it lists exactly the rules whose globs cover
+  that directory.
+- `.cursor/rules/.gitignore` boundary works: a non-whitelisted `*.local.mdc` is
+  reported as `skipping local-only rule …` and never appears in the catalog.
+- `make ai-rules-check` (or your hook / CI job) passes on a clean tree.
+
+---
+
 ## Rule file anatomy (input)
 
 The tool reads three frontmatter fields from each `.cursor/rules/*.mdc`:
@@ -344,10 +399,25 @@ alwaysApply: false
 - `alwaysApply: true` → listed in the root "always read" block (no `globs` needed).
 - `alwaysApply: false` + `description` → listed in the optional catalog; `globs`
   decide which directories also get a nested pointer.
-- `globs` may be a single value or a YAML list. `.cursorrules` (repo root) is the
-  always-first base rule and has no frontmatter.
+- `globs` may be a single value or a YAML list — either the flow form
+  `globs: [a/**, b/**]` or the block form (`globs:` then `  - a/**` lines).
+- **Cursor's bare comma form is NOT supported.** `globs: a/**, b/**` (a plain
+  comma-separated string, no brackets) is read as **one** glob — the whole string —
+  not as two. That single "glob" then either warns and produces no nested pointer,
+  or fatally errors, depending on how it happens to end. This is the #1 gotcha when
+  importing rules written for Cursor: convert every comma list to `[a/**, b/**]` or
+  the `- item` block form. (Cursor accepts both, so the conversion is safe.)
+- `.cursorrules` (repo root) is the always-first base rule and has no frontmatter.
 
 ## Glob handling (reference)
+
+> Nested pointers are **directory-level**: a glob decides *which directories* get a
+> pointer, not which files. `dir/A.php` and `dir/**` produce the same pointer (at
+> `dir/`). So an over-precise file glob buys nothing at the pointer layer (it only
+> sharpens Cursor's own per-file auto-attach) — and an unsupported wildcard that
+> yields no pointer silently drops the directory from coverage. Treat every
+> generate/check **warning** as a coverage gap to fix, not noise: aim for zero.
+
 
 A rule's `globs` decide where nested pointers are created:
 

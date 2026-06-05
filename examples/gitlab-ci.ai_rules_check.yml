@@ -1,8 +1,20 @@
 # GitLab CI job for the AI-rules layer. Add ONE of the two variants below to your
-# .gitlab-ci.yml. Adjust the script path / stage names to your pipeline.
+# .gitlab-ci.yml. Adjust the script path / stage name / runner tag to your pipeline.
 #
 # The job runs self-test (catches regressions in the tool) then check (verifies
 # the generated layer is in sync). It needs a Python image that ships `git`.
+#
+# EXECUTOR / RUNNER TAG — the part that is easy to miss:
+#   `image:` only takes effect on a docker (or kubernetes) executor. If your
+#   pipeline's default runner is a SHELL executor (common with a global
+#   `default: tags: [werf]`, or any project that runs `docker compose` directly),
+#   a job without an explicit `tags:` inherits that shell runner, `image:` is
+#   SILENTLY IGNORED, and the steps run on the host instead — failing if host
+#   python is absent, or worse, running against the wrong toolchain. So set
+#   `tags:` to your docker-executor runner tag (often `docker`) to override the
+#   default and actually land on the python image. The `before_script` below ALSO
+#   overrides any global `before_script` (e.g. werf/trdl bootstrap) that would
+#   otherwise run inside the plain python image and fail.
 
 # ---------------------------------------------------------------------------
 # Variant (a): behind a GitLab Dependency Proxy (avoids Docker Hub rate limits).
@@ -14,6 +26,13 @@ ai_rules_check:
   image:
     name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/python:3.12
     entrypoint: [""]
+  # Override the default (e.g. shell/werf) runner so `image:` applies. Replace
+  # `docker` with whatever tag your docker-executor runner carries.
+  tags:
+    - docker
+  # The full python:3.12 image (buildpack-deps based) ships git, which `check`
+  # uses to detect tracked pointers in pruned dirs and to filter local-only .mdc;
+  # fail fast here if git is ever missing. Also overrides any global before_script.
   before_script:
     - python3 --version
     - git --version
@@ -35,6 +54,8 @@ ai_rules_check:
 # ai_rules_check:
 #   stage: test
 #   image: python:3.12
+#   tags:
+#     - docker            # see the executor/runner-tag note at the top
 #   before_script:
 #     - python3 --version
 #     - git --version
